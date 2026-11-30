@@ -70,14 +70,22 @@ class GitHubReadAdapter:
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "DevPilot-read-only",
         })
-        try:
-            with self._transport(request, timeout=10) as response:
-                raw = response.read(1_000_001)
-                if len(raw) > 1_000_000:
-                    raise GitHubReadError("response exceeds size limit")
-                return json.loads(raw.decode("utf-8"))
-        except (HTTPError, URLError, OSError, ValueError, UnicodeError) as exc:
-            raise GitHubReadError("GitHub read failed") from None
+        # Retry only explicitly transient server responses. Never retry
+        # authorization, redirects, malformed payloads or policy failures.
+        for attempt in range(3):
+            try:
+                with self._transport(request, timeout=10) as response:
+                    raw = response.read(1_000_001)
+                    if len(raw) > 1_000_000:
+                        raise GitHubReadError("response exceeds size limit")
+                    return json.loads(raw.decode("utf-8"))
+            except HTTPError as exc:
+                retryable = exc.code in (502, 503, 504)
+                exc.close()
+                if not retryable or attempt == 2:
+                    raise GitHubReadError("GitHub read failed") from None
+            except (URLError, OSError, ValueError, UnicodeError):
+                raise GitHubReadError("GitHub read failed") from None
 
     @staticmethod
     def _items(data, *, exclude_pull_requests=False):
