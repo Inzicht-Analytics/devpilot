@@ -7,6 +7,7 @@ import json
 import base64
 import hashlib
 import re
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import Request, build_opener, HTTPHandler, HTTPSHandler, HTTPRedirectHandler
@@ -47,7 +48,7 @@ def _transport(request, timeout):
 
 class GitHubReadAdapter:
     def __init__(self, token: str, repository: str = PILOT_REPOSITORY,
-                 transport=None):
+                 transport=None, *, sleep=None):
         if not isinstance(repository, str) or not _REPO_PATTERN.fullmatch(repository):
             raise RepositoryNotAllowed("invalid repository identifier")
         if repository != PILOT_REPOSITORY:
@@ -57,6 +58,7 @@ class GitHubReadAdapter:
         self._token = token
         self.repository = repository
         self._transport = transport or _transport
+        self._sleep = sleep if sleep is not None else time.sleep
 
     def _get(self, endpoint):
         if not allowed(Action.READ):
@@ -84,6 +86,7 @@ class GitHubReadAdapter:
                 exc.close()
                 if not retryable or attempt == 2:
                     raise GitHubReadError("GitHub read failed") from None
+                self._sleep(0.25 * (2 ** attempt))
             except (URLError, OSError, ValueError, UnicodeError):
                 raise GitHubReadError("GitHub read failed") from None
 
