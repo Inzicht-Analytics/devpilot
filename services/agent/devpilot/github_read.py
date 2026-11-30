@@ -22,6 +22,10 @@ class GitHubReadError(RuntimeError):
     """Read request failed without leaking credentials."""
 
 
+class TransientReadExhausted(GitHubReadError):
+    """Explicitly transient server failure after the retry budget is exhausted."""
+
+
 class RepositoryNotAllowed(ValueError):
     """Repository is not explicitly authorized for the pilot."""
 
@@ -84,8 +88,10 @@ class GitHubReadAdapter:
             except HTTPError as exc:
                 retryable = exc.code in (502, 503, 504)
                 exc.close()
-                if not retryable or attempt == 2:
+                if not retryable:
                     raise GitHubReadError("GitHub read failed") from None
+                if attempt == 2:
+                    raise TransientReadExhausted("GitHub transient retry budget exhausted") from None
                 self._sleep(0.25 * (2 ** attempt))
             except (URLError, OSError, ValueError, UnicodeError):
                 raise GitHubReadError("GitHub read failed") from None
