@@ -2,7 +2,7 @@
 import io
 import unittest
 from urllib.error import HTTPError
-from devpilot.github_read import GitHubReadAdapter, GitHubReadError
+from devpilot.github_read import GitHubReadAdapter, GitHubReadError, TransientReadExhausted
 
 
 class RecoveryContract(unittest.TestCase):
@@ -27,8 +27,9 @@ class RecoveryContract(unittest.TestCase):
             calls.append(request.full_url)
             raise HTTPError(request.full_url, 403, "forbidden", {}, None)
         adapter = GitHubReadAdapter("fixture-token", transport=transport, sleep=delays.append)
-        with self.assertRaises(GitHubReadError):
+        with self.assertRaises(GitHubReadError) as caught:
             adapter.list_issues()
+        self.assertNotIsInstance(caught.exception, TransientReadExhausted)
         self.assertEqual(len(calls), 1)
         self.assertEqual(delays, [])
 
@@ -39,7 +40,7 @@ class RecoveryContract(unittest.TestCase):
             calls.append(request.full_url)
             raise HTTPError(request.full_url, 503, "unavailable", {}, None)
         adapter = GitHubReadAdapter("fixture-token", transport=transport, sleep=delays.append)
-        with self.assertRaises(GitHubReadError):
+        with self.assertRaises(TransientReadExhausted):
             adapter.list_issues()
         self.assertEqual(len(calls), 3)
         self.assertEqual(delays, [0.25, 0.5])
