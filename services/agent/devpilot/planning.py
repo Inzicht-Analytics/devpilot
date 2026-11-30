@@ -5,7 +5,7 @@ No execution, PR creation, writes, or authorization is performed here.
 from dataclasses import dataclass
 from typing import Tuple
 
-from .github_read import GitHubItem, PILOT_REPOSITORY
+from .github_read import GitHubItem, PILOT_REPOSITORY, TransientReadExhausted
 from .orchestrator import Task, TaskStatus, transition
 from .policy import Action, allowed
 
@@ -31,8 +31,18 @@ class ProposedPlan:
     requires_approval: bool = True
 
 
-def gather_snapshot(adapter) -> RepositorySnapshot:
-    """Read GitHub metadata only; caller supplies the already configured adapter."""
+def gather_snapshot(adapter, *, alternative=None) -> RepositorySnapshot:
+    """Try one trusted-host supplied alternative only after transient exhaustion."""
+    try:
+        return _gather_snapshot(adapter)
+    except TransientReadExhausted:
+        if alternative is None or alternative is adapter:
+            raise
+        return _gather_snapshot(alternative)
+
+
+def _gather_snapshot(adapter) -> RepositorySnapshot:
+    """Validate policy and scope independently for every snapshot attempt."""
     if not allowed(Action.READ):
         raise PlanningDenied("read permission denied")
     if getattr(adapter, "repository", None) != PILOT_REPOSITORY:
