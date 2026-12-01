@@ -36,12 +36,15 @@ class MockAdapter:
     def list_pull_requests(self):
         return ()
 
-def run(adapter, count=1, *, propose_mock=False):
+def run(adapter, count=1, *, propose_mock=False, alternative=None):
+    # Alternatives are supplied by the trusted host, never by model output.
+    if propose_mock and alternative is not None:
+        raise ValueError("synthetic proposals cannot use alternative adapters")
     if propose_mock and type(adapter) is not MockAdapter:
         raise ValueError("synthetic proposals require mock adapter")
     if type(count) is not int or not 1 <= count <= MAX_TASKS:
         raise ValueError("task count outside runtime budget")
-    snapshot = gather_snapshot(adapter)
+    snapshot = gather_snapshot(adapter, alternative=alternative)
     registry = TrustedPlanRegistry(capacity=count)
     results = []
     for _ in range(count):
