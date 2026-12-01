@@ -1,6 +1,8 @@
 name: Foundation CI
 on:
   pull_request:
+  push:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,6 +16,8 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: '3.11'
+      - name: Record agent runtime
+        run: python -VV
       - run: python -m unittest discover -s tests -v
         working-directory: services/agent
   dashboard-build:
@@ -25,6 +29,10 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '22'
+      - name: Record dashboard runtime
+        run: |
+          node --version
+          npm --version
       - name: Install from committed lockfile
         working-directory: apps/dashboard
         run: npm ci --no-audit --no-fund
