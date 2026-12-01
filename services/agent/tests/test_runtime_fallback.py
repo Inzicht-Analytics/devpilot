@@ -46,3 +46,22 @@ class RuntimeFallbackTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             run(MockAdapter(), propose_mock=True, alternative=alternative)
         alternative.list_issues.assert_not_called()
+
+    def test_both_adapters_exhausted_terminates(self):
+        primary, alternative = adapter(), adapter()
+        primary.list_issues.side_effect = TransientReadExhausted("primary exhausted")
+        alternative.list_issues.side_effect = TransientReadExhausted("alternative exhausted")
+        with self.assertRaises(TransientReadExhausted):
+            run(primary, alternative=alternative)
+        primary.list_issues.assert_called_once_with()
+        alternative.list_issues.assert_called_once_with()
+        primary.list_pull_requests.assert_not_called()
+        alternative.list_pull_requests.assert_not_called()
+
+    def test_same_adapter_is_not_retried_as_fallback(self):
+        primary = adapter()
+        primary.list_issues.side_effect = TransientReadExhausted("exhausted")
+        with self.assertRaises(TransientReadExhausted):
+            run(primary, alternative=primary)
+        primary.list_issues.assert_called_once_with()
+        primary.list_pull_requests.assert_not_called()
