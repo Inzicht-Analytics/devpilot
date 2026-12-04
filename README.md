@@ -2,7 +2,7 @@
 
 Supervised autonomous development agent — Milestone 1 foundation.
 
-**Current functionality:** React dashboard with Neon sign-in and a Postgres connection check, illustrative task preview, Python planning-only action policy and unit tests, proposed Supabase migration, and CI validation. No live agent execution or repository-writing capability is enabled.
+**Current functionality:** React dashboard with Neon sign-in, a Postgres connection check, and a read-only task list, plus the Python planning-only action policy and CI validation. No live agent execution or repository-writing capability is enabled.
 
 ## Repository layout
 - `apps/dashboard` — React/Vite dashboard and Node server
@@ -23,6 +23,10 @@ npm run dev
 Run `neon deploy` from the repository root to provision the services and pull `DATABASE_URL` and `NEON_AUTH_BASE_URL` into `.env.local` or the existing `.env`. Set `NEON_AUTH_COOKIE_SECRET` in that file or in the server environment using a persistent random secret of at least 32 characters. `openssl rand -base64 32` generates a suitable value. The dashboard uses an existing Neon Auth email/password account. Register the dashboard origin in the branch's Neon Auth trusted domains when using a non-localhost URL.
 
 Run `npm run build` and `npm start` from the repository root to serve the production build on port 3000. Set `PORT` to use another port. After sign-in, the dashboard checks Postgres with a read-only query through the Node server.
+
+### Dashboard tasks
+
+Apply `neon/migrations/001_dashboard_tasks.sql` on a Neon preview branch before testing the dashboard. The API lists the latest 100 records in `devpilot_private.tasks` owned by the signed-in account. Set each task's `owner_id` to its owner's Neon Auth user ID and keep `updated_at` current when importing a task. Existing agent tasks are local, so a fresh database shows an empty list until records are loaded.
 
 ```sh
 cd services/agent
