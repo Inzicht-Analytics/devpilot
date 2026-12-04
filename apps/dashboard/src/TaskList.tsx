@@ -29,18 +29,23 @@ export function TaskList() {
     return () => controller.abort();
   }, []);
 
+  const loading = result === null;
+  const taskList = result === 'error' ? null : result;
+  const empty = taskList?.tasks.length === 0;
+
   return (
     <section aria-labelledby="tasks-title">
       <h2 id="tasks-title">Tasks</h2>
-      {result === null ? <p role="status">Loading tasks…</p> : result === 'error' ? (
-        <p role="alert">Could not load tasks. Reload the page to try again.</p>
-      ) : result.tasks.length === 0 ? (
-        <p>No tasks have been assigned to you yet.</p>
-      ) : (
+      <div role="status">
+        {loading && <p>Loading tasks…</p>}
+        {empty && <p>No tasks have been assigned to you yet.</p>}
+      </div>
+      {result === 'error' && <p role="alert">Could not load tasks. Reload the page to try again.</p>}
+      {taskList && !empty && (
         <>
-          {result.hasMore && <p>Showing your 100 most recently updated tasks.</p>}
+          {taskList.hasMore && <p>Showing your 100 most recently updated tasks.</p>}
           <ul className="task-list">
-            {result.tasks.map(task => (
+            {taskList.tasks.map(task => (
               <li key={task.id}>
                 <article>
                   <div>
