@@ -56,7 +56,7 @@ app.get('/api/auth/get-session', authHandler('get-session'));
 app.post('/api/auth/sign-in/email', authBody, authHandler('sign-in/email'));
 app.post('/api/auth/sign-out', authBody, authHandler('sign-out'));
 
-app.get('/api/database/status', async (req, res) => {
+async function requireSession(req, res, next) {
   if (!auth) return res.status(503).json({ message: 'Neon Auth is unavailable.' });
   const upstream = await handleAuthProxyRequest({
     ...auth,
@@ -66,12 +66,32 @@ app.get('/api/database/status', async (req, res) => {
   if (upstream.status === 401) return res.sendStatus(401);
   if (!upstream.ok) return res.status(502).json({ message: 'Could not verify your session.' });
   const session = await upstream.json();
-  if (!session?.user?.id || !session.session) return res.sendStatus(401);
+  const userId = session?.user?.id;
+  if (typeof userId !== 'string' || !userId || !session.session) return res.sendStatus(401);
   for (const cookie of upstream.headers.getSetCookie()) res.append('Set-Cookie', cookie);
+  res.locals.userId = userId;
+  next();
+}
+
+app.get('/api/database/status', requireSession, async (_req, res) => {
   if (!sql) return res.status(503).json({ message: 'Postgres is unavailable.' });
 
   const [{ connected }] = await sql`SELECT true AS connected`;
   res.json({ connected });
+});
+
+app.get('/api/tasks', requireSession, async (_req, res) => {
+  if (!sql) return res.status(503).json({ message: 'Postgres is unavailable.' });
+
+  const limit = 100;
+  const tasks = await sql`
+    SELECT id, title, status, updated_at AS "updatedAt"
+    FROM devpilot_private.tasks
+    WHERE owner_id = ${res.locals.userId}
+    ORDER BY updated_at DESC, id DESC
+    LIMIT ${limit + 1}
+  `;
+  res.json({ tasks: tasks.slice(0, limit), hasMore: tasks.length > limit });
 });
 
 app.use('/api', (_req, res) => res.sendStatus(404));

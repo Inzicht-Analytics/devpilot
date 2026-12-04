@@ -1,6 +1,7 @@
 import { createAuthClient } from '@neon/auth';
 import { BetterAuthReactAdapter } from '@neon/auth/react/adapters';
 import { useEffect, useState, type FormEvent } from 'react';
+import { TaskList } from './TaskList';
 
 const auth = createAuthClient(new URL('/api/auth', window.location.origin).href, {
   adapter: BetterAuthReactAdapter(),
@@ -55,7 +56,7 @@ export function NeonConnection() {
     }), 'Sign-in failed. Check your email and password and try again.');
   }
 
-  return (
+  const connection = (
     <section className="notice neon-connection" aria-labelledby="neon-title">
       <h2 id="neon-title">Neon connection</h2>
       {session.isPending ? <p role="status">Checking your session…</p> : user ? (
@@ -75,5 +76,17 @@ export function NeonConnection() {
       )}
       {(error || (session.error && !user)) && <p role="alert">{error || 'Could not check your session.'}</p>}
     </section>
+  );
+
+  return (
+    <>
+      {connection}
+      {user ? <TaskList key={user.id} /> : (
+        <section aria-labelledby="tasks-title">
+          <h2 id="tasks-title">Tasks</h2>
+          {!session.isPending && <p>Sign in to view your tasks.</p>}
+        </section>
+      )}
+    </>
   );
 }

@@ -12,3 +12,7 @@
 .neon-connection input { background: #101827; }
 .neon-connection button { background: #30425f; justify-self: start; cursor: pointer; }
 .neon-connection button:disabled { cursor: wait; opacity: 0.7; }
+.task-list { padding: 0; list-style: none; }
+.task-list article { flex-wrap: wrap; }
+.task-list h3 { overflow-wrap: anywhere; }
+.task-status { text-transform: capitalize; }
