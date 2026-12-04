@@ -52,14 +52,14 @@ def _transport(request, timeout):
 
 class GitHubReadAdapter:
     def __init__(self, token: str, repository: str = PILOT_REPOSITORY,
-                 transport=None, *, sleep=None):
+                 transport=None, *, sleep=None, public_read=False):
         if not isinstance(repository, str) or not _REPO_PATTERN.fullmatch(repository):
             raise RepositoryNotAllowed("invalid repository identifier")
         if repository != PILOT_REPOSITORY:
             raise RepositoryNotAllowed("repository is outside the pilot allowlist")
-        if not isinstance(token, str) or not token.strip():
+        if not isinstance(token, str) or (not token.strip() and not public_read):
             raise ValueError("a read-only GitHub token is required")
-        self._token = token
+        self._token = None if public_read else token
         self.repository = repository
         self._transport = transport or _transport
         self._sleep = sleep if sleep is not None else time.sleep
@@ -70,12 +70,14 @@ class GitHubReadAdapter:
         url = "https://api.github.com/repos/" + "/".join(
             quote(part, safe="") for part in self.repository.split("/")
         ) + endpoint
-        request = Request(url, method="GET", headers={
-            "Authorization": "Bearer " + self._token,
+        headers = {
             "Accept": "application/vnd.github+json",
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "DevPilot-read-only",
-        })
+        }
+        if self._token is not None:
+            headers["Authorization"] = "Bearer " + self._token
+        request = Request(url, method="GET", headers=headers)
         # Retry only explicitly transient server responses. Never retry
         # authorization, redirects, malformed payloads or policy failures.
         for attempt in range(3):

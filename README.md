@@ -33,6 +33,18 @@ cd services/agent
 python -m unittest discover -s tests -v
 ```
 
+### Career Journey planning queue
+
+Run these commands from `services/agent`. Use a SQLite file in a private, persistent directory on the runner. `plan-next` reads Career Journey and saves one plan for owner review. Use `--public-read` for public metadata or set `DEVPILOT_READ_TOKEN` and omit the flag. An empty queue returns `{"result": null}`. A failed read leaves the task queued.
+
+```sh
+python -m devpilot.planning_queue --db /path/to/private/devpilot.sqlite3 enqueue "Review the dashboard copy"
+python -m devpilot.planning_queue --db /path/to/private/devpilot.sqlite3 plan-next --public-read
+python -m devpilot.planning_queue --db /path/to/private/devpilot.sqlite3 show TASK_ID
+```
+
+The same file preserves tasks and plans across invocations. This local queue is separate from the hosted task list and only prepares plans for review.
+
 ## Milestone 1 exit criteria
 - [x] Private repository and feature branch
 - [x] Dashboard, policy and database schema scaffold
