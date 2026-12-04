@@ -2,10 +2,10 @@
 
 Supervised autonomous development agent — Milestone 1 foundation.
 
-**Current functionality:** illustrative React dashboard, Python planning-only action policy and unit tests, proposed Supabase migration, and CI validation. No live agent execution or repository-writing capability is enabled.
+**Current functionality:** React dashboard with Neon sign-in and a Postgres connection check, illustrative task preview, Python planning-only action policy and unit tests, proposed Supabase migration, and CI validation. No live agent execution or repository-writing capability is enabled.
 
 ## Repository layout
-- `apps/dashboard` — React/Vite static task preview
+- `apps/dashboard` — React/Vite dashboard and Node server
 - `services/agent` — deny-by-default Python policy
 - `supabase/migrations` — proposed private database schema, **not applied**
 - `docs` — architecture and security requirements
@@ -15,10 +15,14 @@ Supervised autonomous development agent — Milestone 1 foundation.
 Node 22+ and Python 3.11+ are recommended.
 
 ```sh
-cd apps/dashboard
 npm ci
+npm ci --prefix apps/dashboard
 npm run dev
 ```
+
+Run `neon deploy` from the repository root to provision the services and pull `DATABASE_URL` and `NEON_AUTH_BASE_URL` into `.env.local` or the existing `.env`. Set `NEON_AUTH_COOKIE_SECRET` in that file or in the server environment using a persistent random secret of at least 32 characters. `openssl rand -base64 32` generates a suitable value. The dashboard uses an existing Neon Auth email/password account. Register the dashboard origin in the branch's Neon Auth trusted domains when using a non-localhost URL.
+
+Run `npm run build` and `npm start` from the repository root to serve the production build on port 3000. Set `PORT` to use another port. After sign-in, the dashboard checks Postgres with a read-only query through the Node server.
 
 ```sh
 cd services/agent
