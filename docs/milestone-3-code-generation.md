@@ -17,3 +17,13 @@ Before applying any proposal, verify actual tree paths and file modes, reject
 symlinks and case collisions, validate content and bind approval to the exact
 proposal digest. No source is fetched, transmitted, written or executed here.
 Existing policy remains READ/PLAN only. No deployment or migration.
+
+## Patch artifacts for the Career Journey pilot
+
+`export_patch(proposal, trusted_commit, verifier)` verifies the committed source
+independently and returns Git patch bytes with their SHA-256 digest. The
+returned sandbox request binds the task, base commit and proposal digest. Keep
+these values together when passing a patch to a verifier. The GitHub Actions
+pilot can use the base and patch digest to bind its test and publishing stages.
+Exporting a patch leaves approval, application, sandbox execution and draft
+publishing to the existing trusted workflow.
