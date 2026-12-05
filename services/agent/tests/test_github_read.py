@@ -31,6 +31,19 @@ class TestGitHubReadAdapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             GitHubReadAdapter("")
 
+    def test_public_reads_omit_credentials_and_keep_repository_scope(self):
+        def fake(request, timeout):
+            self.assertIsNone(request.get_header("Authorization"))
+            self.assertEqual(request.get_method(), "GET")
+            self.assertIn("/repos/" + PILOT_REPOSITORY + "/", request.full_url)
+            return FakeResponse([])
+
+        adapter = GitHubReadAdapter("unused-token", transport=fake, public_read=True)
+        self.assertEqual(adapter.list_issues(), ())
+        self.assertEqual(adapter.list_pull_requests(), ())
+        with self.assertRaises(RepositoryNotAllowed):
+            GitHubReadAdapter("", "example/other", public_read=True)
+
     def test_only_get_and_fixed_github_endpoint(self):
         seen = []
         def fake(request, timeout):
