@@ -1,0 +1,59 @@
+{
+  "name": "DevPilot connection check",
+  "active": false,
+  "nodes": [
+    {
+      "id": "4afb81cc-b71d-4d57-9e3d-a108259238d1",
+      "name": "Receive check",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "38aaf4de-7cb8-481c-a509-b569175fecfc",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "devpilot-connection-check",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "15ba3892-fe42-49b7-9b16-5c8a8131663f",
+      "name": "Return request ID",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { requestId: $json.body.requestId || null } }}",
+        "options": {
+          "responseCode": "={{ typeof $json.body.requestId === 'string' && $json.body.requestId.length > 0 ? 200 : 400 }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Receive check": {
+      "main": [
+        [
+          {
+            "node": "Return request ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none"
+  }
+}
