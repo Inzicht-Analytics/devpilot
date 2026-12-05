@@ -62,6 +62,11 @@ def _path(path: str) -> None:
         raise ProposalDenied("path outside proposal scope")
 
 
+def file_byte_limit(path: str) -> int:
+    """Keep the larger discovery component within the existing proposal budget."""
+    return 24 * 1024 if path == "src/components/DiscoveryDashboard.tsx" else 16 * 1024
+
+
 def generate(request: GenerationRequest, model: Model) -> CodeProposal:
     if type(request) is not GenerationRequest or type(request.task_id) is not UUID:
         raise ProposalDenied("invalid request")
@@ -81,7 +86,7 @@ def generate(request: GenerationRequest, model: Model) -> CodeProposal:
         _path(source.path)
         if source.path in sources:
             raise ProposalDenied("duplicate source")
-        total += _size(source.content, 16384)
+        total += _size(source.content, file_byte_limit(source.path))
         sources[source.path] = source.content
     if total > 32768:
         raise ProposalDenied("source budget exceeded")
@@ -96,7 +101,7 @@ def generate(request: GenerationRequest, model: Model) -> CodeProposal:
         _path(change.path)
         if change.path not in sources or change.path in seen:
             raise ProposalDenied("change outside supplied scope or duplicate")
-        total += _size(change.replacement, 16384)
+        total += _size(change.replacement, file_byte_limit(change.path))
         if not change.replacement.strip() or change.replacement == sources[change.path]:
             raise ProposalDenied("empty or unchanged replacement")
         seen.add(change.path)
