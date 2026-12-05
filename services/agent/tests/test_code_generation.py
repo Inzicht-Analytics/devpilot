@@ -69,3 +69,16 @@ class GenerationTests(unittest.TestCase):
         with self.assertRaises(ProposalDenied):
             generate(replace(request, sources=tuple(SourceFile(s.path, "x" * 12000)
                                                      for s in sources)), self.model)
+
+    def test_discovery_component_has_larger_file_budget_only(self):
+        path = "src/components/DiscoveryDashboard.tsx"
+        source = SourceFile(path, "a" * 18000)
+        request = replace(self.request, sources=(source,))
+        updated = CodeChange(path, source.content + "b")
+        self.assertEqual(generate(request, FakeModel((updated,))).changes, (updated,))
+
+        with self.assertRaises(ProposalDenied):
+            generate(request, FakeModel((CodeChange(path, "b" * (24 * 1024 + 1)),)))
+        other = SourceFile(self.path, "c" * 16000)
+        with self.assertRaises(ProposalDenied):
+            generate(replace(request, sources=(source, other)), FakeModel((updated,)))

@@ -130,7 +130,7 @@ class GitHubReadAdapter:
 
     def read_source(self, commit, path):
         """Read a regular file at an immutable commit, never a branch or URL."""
-        from .code_generation import _path
+        from .code_generation import _path, file_byte_limit
         _path(path)
         if type(commit) is not str or not re.fullmatch(r"[0-9a-f]{40}", commit):
             raise GitHubReadError("invalid commit")
@@ -159,7 +159,7 @@ class GitHubReadAdapter:
             if blob["sha"] != tree or blob["encoding"] != "base64":
                 raise ValueError()
             raw = base64.b64decode(blob["content"].replace("\n", ""), validate=True)
-            if len(raw) > 16384 or blob["size"] != len(raw):
+            if len(raw) > file_byte_limit(path) or blob["size"] != len(raw):
                 raise ValueError()
             if hashlib.sha1(b"blob " + str(len(raw)).encode() + b"\x00" + raw).hexdigest() != tree:
                 raise ValueError()
