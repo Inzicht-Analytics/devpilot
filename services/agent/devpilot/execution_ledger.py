@@ -1,11 +1,11 @@
 """Durable bookkeeping for reviewed pilot handoffs, not dispatch authority."""
 from contextlib import closing
 from dataclasses import dataclass, asdict
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from enum import Enum
 import json
 import sqlite3
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from .owner_auth import OwnerAuth
 from .pilot_handoff import PilotHandoff, validate_handoff
@@ -47,11 +47,15 @@ class ExecutionLedger:
     indefinitely. Never release or retry it automatically.
     """
 
-    def __init__(self, path, auth: OwnerAuth, owner: str):
+    def __init__(self, path, auth: OwnerAuth, owner: str, *, simulation: bool = False):
         if type(auth) is not OwnerAuth or type(owner) is not str or not owner.strip():
             raise ExecutionDenied("owner authentication required")
+        if type(simulation) is not bool:
+            raise ExecutionDenied("invalid ledger mode")
         self.path, self.auth, self.owner = path, auth, owner
+        self.simulation = simulation
         with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""CREATE TABLE IF NOT EXISTS pilot_execution (
                 task_id TEXT PRIMARY KEY, repository TEXT NOT NULL,
                 base_sha TEXT NOT NULL, proposal_digest TEXT NOT NULL,
@@ -69,6 +73,27 @@ class ExecutionLedger:
                     (state = 'verified' AND reserved_at IS NOT NULL AND run_id IS NOT NULL
                      AND observed_at IS NOT NULL AND receipt IS NOT NULL AND verified_at IS NOT NULL)
                 )
+            )""")
+
+            db.execute("""CREATE TABLE IF NOT EXISTS pilot_ledger_mode (
+                singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+                mode TEXT NOT NULL CHECK(mode IN ('normal','simulation'))
+            )""")
+            mode = "simulation" if simulation else "normal"
+            existing = db.execute("SELECT mode FROM pilot_ledger_mode WHERE singleton=1").fetchone()
+            if existing is None:
+                if simulation and db.execute("SELECT 1 FROM pilot_execution LIMIT 1").fetchone():
+                    raise ExecutionDenied("existing normal ledger cannot become a simulation ledger")
+                db.execute("INSERT INTO pilot_ledger_mode VALUES (1, ?)", (mode,))
+            elif existing["mode"] != mode:
+                raise ExecutionDenied("ledger mode mismatch")
+
+            db.execute("""CREATE TABLE IF NOT EXISTS pilot_simulation_approval (
+                id TEXT PRIMARY KEY, task_id TEXT NOT NULL UNIQUE,
+                owner TEXT NOT NULL, base_sha TEXT NOT NULL,
+                proposal_digest TEXT NOT NULL, patch_sha256 TEXT NOT NULL,
+                approved_at TEXT NOT NULL, expires_at TEXT NOT NULL,
+                consumed_at TEXT, revoked_at TEXT
             )""")
 
     def _connect(self):
@@ -143,6 +168,69 @@ class ExecutionLedger:
                 raise ExecutionDenied("execution already reserved; reconcile, do not retry")
             db.execute("UPDATE pilot_execution SET state='reserved', reserved_at=? WHERE task_id=?",
                        (self._now(), binding[0]))
+            return self._record(self._bound(db, binding))
+
+    def approve_simulation(self, handoff: PilotHandoff, token: str, ttl_seconds=300) -> str:
+        """Authorize one simulated dispatch only; never a live workflow write."""
+        if not self.simulation:
+            raise ExecutionDenied("dedicated simulation ledger required")
+        binding = self._binding(handoff)
+        if type(ttl_seconds) is not int or not 1 <= ttl_seconds <= 900:
+            raise ExecutionDenied("invalid approval lifetime")
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if self.auth.verify(token) != self.owner:
+                raise ExecutionDenied("owner authentication required")
+            row = self._bound(db, binding)
+            if row["state"] != ExecutionState.PREPARED.value:
+                raise ExecutionDenied("execution is not prepared")
+            now = datetime.now(timezone.utc)
+            approval_id = str(uuid4())
+            try:
+                db.execute("INSERT INTO pilot_simulation_approval "
+                           "(id, task_id, owner, base_sha, proposal_digest, patch_sha256, approved_at, expires_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                           (approval_id, binding[0], self.owner, *binding[2:],
+                            now.isoformat(), (now + timedelta(seconds=ttl_seconds)).isoformat()))
+            except sqlite3.IntegrityError:
+                raise ExecutionDenied("simulation approval already exists") from None
+            return approval_id
+
+    def revoke_simulation(self, approval_id: str, token: str) -> None:
+        if not self.simulation:
+            raise ExecutionDenied("dedicated simulation ledger required")
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if self.auth.verify(token) != self.owner:
+                raise ExecutionDenied("owner authentication required")
+            result = db.execute("UPDATE pilot_simulation_approval SET revoked_at=? "
+                                "WHERE id=? AND owner=? AND consumed_at IS NULL AND revoked_at IS NULL",
+                                (self._now(), approval_id, self.owner))
+            if result.rowcount != 1:
+                raise ExecutionDenied("simulation approval unavailable")
+
+    def claim_simulation(self, handoff: PilotHandoff, approval_id: str) -> ExecutionRecord:
+        """Consume an exact simulation approval and reserve atomically."""
+        if not self.simulation:
+            raise ExecutionDenied("dedicated simulation ledger required")
+        binding = self._binding(handoff)
+        if type(approval_id) is not str or len(approval_id) != 36:
+            raise ExecutionDenied("invalid approval identity")
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = self._bound(db, binding)
+            if row["state"] != ExecutionState.PREPARED.value:
+                raise ExecutionDenied("execution already reserved; reconcile, do not retry")
+            now = self._now()
+            approved = db.execute("UPDATE pilot_simulation_approval SET consumed_at=? "
+                                  "WHERE id=? AND task_id=? AND owner=? AND base_sha=? "
+                                  "AND proposal_digest=? AND patch_sha256=? "
+                                  "AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?",
+                                  (now, approval_id, binding[0], self.owner, *binding[2:], now))
+            if approved.rowcount != 1:
+                raise ExecutionDenied("simulation approval unavailable or mismatched")
+            db.execute("UPDATE pilot_execution SET state='reserved', reserved_at=? WHERE task_id=?",
+                       (now, binding[0]))
             return self._record(self._bound(db, binding))
 
     def observe_run(self, handoff: PilotHandoff, run_id: int) -> ExecutionRecord:
