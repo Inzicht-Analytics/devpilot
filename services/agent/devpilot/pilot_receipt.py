@@ -5,14 +5,11 @@ must collect evidence directly from GitHub for the specified run and publish
 job, and have reviewed the workflow at the pinned base. Model output, PR body
 text and test stdout are not receipt evidence.
 """
-import base64
 from dataclasses import dataclass
-from hashlib import sha256
 import re
 
 from .github_read import PILOT_REPOSITORY
-from .pilot_handoff import PilotHandoff
-from .sandbox import SandboxOperation, validate_request
+from .pilot_handoff import PilotHandoff, validate_handoff
 
 
 class ReceiptDenied(ValueError):
@@ -72,16 +69,8 @@ def verify_pilot_receipt(handoff: PilotHandoff, *, run_id: int, run: dict,
     The PR's present draft flag is descriptive, not an approval to merge.
     """
     try:
-        _require(type(handoff) is PilotHandoff, "trusted handoff required")
-        validate_request(handoff.request)
-        _require(handoff.request.operation is SandboxOperation.VALIDATE_PATCH
-                 and handoff.request.proposal_digest is not None, "invalid proposal request")
-        _require(type(handoff.patch_base64) is str and len(handoff.patch_base64) <= 43692,
-                 "invalid patch encoding")
-        payload = base64.b64decode(handoff.patch_base64, validate=True)
+        validate_handoff(handoff)
         digest = handoff.patch_sha256
-        _require(0 < len(payload) <= 32768 and sha256(payload).hexdigest() == digest,
-                 "handoff patch digest mismatch")
         base = handoff.request.commit_sha
         _require(_positive(run_id) and _positive(publish_job_id), "invalid evidence identity")
         _require(run["id"] == run_id and run["run_attempt"] == 1
