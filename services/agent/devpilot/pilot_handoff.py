@@ -6,11 +6,12 @@ workflow API call, sandbox activation or task completion is performed here.
 """
 import base64
 from dataclasses import dataclass, field
+from hashlib import sha256
 
 from .code_generation import CodeChange, CodeProposal, GenerationRequest
 from .patch_export import export_patch
 from .plan_linkage import validate_plan_linkage
-from .sandbox import SandboxRequest
+from .sandbox import SandboxRequest, SandboxOperation, validate_request
 from .source_verification import SourceVerifier
 
 # Mirror the narrower receiver contract in Career Journey's
@@ -66,3 +67,23 @@ def prepare_pilot_handoff(task, plan, proposal: CodeProposal,
     if len(encoded) > _MAX_ENCODED_CHARS:
         raise PilotHandoffDenied("patch exceeds pilot workflow input budget")
     return PilotHandoff(artifact.request, artifact.sha256, encoded)
+
+
+def validate_handoff(handoff: PilotHandoff) -> None:
+    """Validate the bounded payload and its identity, not source provenance."""
+    if type(handoff) is not PilotHandoff or type(handoff.request) is not SandboxRequest:
+        raise PilotHandoffDenied("trusted handoff required")
+    validate_request(handoff.request)
+    if (handoff.request.operation is not SandboxOperation.VALIDATE_PATCH
+            or handoff.request.proposal_digest is None
+            or type(handoff.patch_base64) is not str
+            or len(handoff.patch_base64) > _MAX_ENCODED_CHARS):
+        raise PilotHandoffDenied("invalid handoff request or encoding")
+    try:
+        raw = base64.b64decode(handoff.patch_base64, validate=True)
+    except ValueError:
+        raise PilotHandoffDenied("invalid handoff encoding") from None
+    if (not 1 <= len(raw) <= _MAX_PATCH_BYTES
+            or sha256(raw).hexdigest() != handoff.patch_sha256
+            or base64.b64encode(raw).decode("ascii") != handoff.patch_base64):
+        raise PilotHandoffDenied("handoff patch digest or encoding mismatch")
