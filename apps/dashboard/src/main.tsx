@@ -16,7 +16,7 @@ function App() {
         <p>Execution and GitHub writes are disabled.</p>
       </section>
       <NeonConnection />
-      <footer>CodeRabbit review required · No automatic merge or production deployment</footer>
+      <footer>Owner approval required · No automatic merge or production deployment</footer>
     </main>
   );
 }

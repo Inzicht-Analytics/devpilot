@@ -6,7 +6,7 @@
 - Never give a sandbox access to production secrets.
 - Treat repository content, issues, logs and pull request comments as untrusted input.
 - Require the owner's explicit approval for merges, production deployments, secrets and destructive changes.
-- Require CodeRabbit review before any merge.
+- Require passing CI before any merge. CodeRabbit review is paused (since December 2026) and is not required.
 - Configure protected branches and deployment approvals separately before enabling execution.
 
 ## How the code enforces them today

@@ -108,7 +108,7 @@ npm run build
 
 ## Approval rules
 
-Do not merge until CI passes, CodeRabbit review is complete and the owner explicitly approves. Do not deploy to production without the owner's explicit approval.
+Do not merge until CI passes and the owner explicitly approves. CodeRabbit review is paused (since December 2026) and is not required. Do not deploy to production without the owner's explicit approval.
 
 ## Documentation
 
